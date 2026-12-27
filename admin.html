@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إدارة مباريات كورة لايف</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#1b2731;font:15px Tahoma,Arial,sans-serif}
+.wrap{max-width:900px;margin:28px auto;padding:0 14px}.card{background:#fff;border:1px solid #e1e7eb;border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 4px 18px #14202b0a}
+h1{font-size:23px;margin:0 0 8px}.muted{color:#74808b;font-size:13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;font-size:13px;font-weight:bold;margin-bottom:5px}input,select{width:100%;padding:11px;border:1px solid #d8e0e6;border-radius:7px;background:#fff;font:inherit}
+button{border:0;border-radius:7px;padding:11px 17px;background:#079765;color:#fff;font-weight:bold;cursor:pointer}button.secondary{background:#52616d}button.danger{background:#c63f48}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.hidden{display:none!important}
+.match{border:1px solid #e4e9ed;border-radius:9px;padding:12px;margin-top:10px;display:flex;justify-content:space-between;gap:10px;align-items:center}.match strong{display:block}.match small{color:#74808b}.status{font-size:12px;color:#07875c}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.match{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body><main class="wrap">
+<section class="card" id="loginCard">
+<h1>لوحة إدارة المباريات</h1><p class="muted">الدخول مخصص لحساب المدير المعتمد في Firebase فقط.</p>
+<div class="grid"><div><label>البريد الإلكتروني</label><input id="email" type="email" autocomplete="username"></div><div><label>كلمة المرور</label><input id="password" type="password" autocomplete="current-password"></div></div>
+<div class="actions"><button id="loginBtn">تسجيل الدخول</button></div><p id="loginMsg" class="muted"></p>
+</section>
+<section class="card hidden" id="appCard">
+<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><h1>إدارة المباريات</h1><p class="muted">أضف مباراة أو عدّلها. التغييرات تظهر في الموقع بعد الحفظ.</p></div><button class="secondary" id="logoutBtn">تسجيل الخروج</button></div>
+<form id="matchForm">
+<input id="docId" type="hidden">
+<div class="grid">
+<div><label>البطولة</label><input id="league" required placeholder="الدوري الإنجليزي"></div>
+<div><label>تاريخ المباراة</label><input id="date" type="date" required></div>
+<div><label>الفريق الأول (المضيف)</label><input id="home" required></div>
+<div><label>الفريق الثاني (الضيف)</label><input id="away" required></div>
+<div><label>رابط شعار الفريق الأول (اختياري)</label><input id="homeLogo" type="url" placeholder="https://..."></div>
+<div><label>رابط شعار الفريق الثاني (اختياري)</label><input id="awayLogo" type="url" placeholder="https://..."></div>
+<div><label>التوقيت</label><input id="time" type="time" required></div>
+<div><label>حالة المباراة</label><select id="status"><option value="upcoming">لم تبدأ</option><option value="live">مباشر</option><option value="finished">انتهت</option><option value="postponed">مؤجلة</option><option value="cancelled">ملغاة</option></select></div>
+<div><label>نتيجة الفريق الأول</label><input id="homeScore" type="number" min="0" placeholder="اتركه فارغًا إن لم تبدأ"></div>
+<div><label>نتيجة الفريق الثاني</label><input id="awayScore" type="number" min="0" placeholder="اتركه فارغًا إن لم تبدأ"></div>
+<div><label>القناة</label><input id="channel" placeholder="beIN SPORTS 1"></div>
+<div><label>المعلق</label><input id="commentator" placeholder="اسم المعلق"></div>
+<div><label>رابط صفحة تفاصيل المباراة (اختياري)</label><input id="detailsUrl" type="url" placeholder="https://..."></div>
+</div>
+<div class="actions"><button type="submit" id="saveBtn">حفظ المباراة</button><button type="button" class="secondary" id="resetBtn">تفريغ الحقول</button></div><p id="formMsg" class="muted"></p>
+</form>
+</section>
+<section class="card hidden" id="listCard"><h2 style="margin:0">المباريات المسجلة</h2><div id="matchesList"></div></section>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+// 1) استبدل القيم التالية بإعدادات مشروع Firebase الخاص بك.
+const firebaseConfig = {
+  apiKey: "AIzaSyD3MOP6yJujkK2LbEkdnHL04hrJnEz0QXI",
+  authDomain: "koora-live-890ea.firebaseapp.com",
+  projectId: "koora-live-890ea",
+  storageBucket: "koora-live-890ea.firebasestorage.app",
+  messagingSenderId: "713312605342",
+  appId: "1:713312605342:web:fdfe2d5aef0890a8f8178f",
+  measurementId: "G-DSVC7RKTYV"
+};
+
+const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const loginCard=$("loginCard"), appCard=$("appCard"), listCard=$("listCard");
+const matchesRef=collection(db,"matches");
+function message(id,text){$(id).textContent=text}
+function val(id){return $(id).value.trim()}
+function resetForm(){ $("matchForm").reset();$("docId").value="";$("saveBtn").textContent="حفظ المباراة"; }
+$("date").value=new Date().toLocaleDateString("en-CA");
+$("loginBtn").onclick=async()=>{try{await signInWithEmailAndPassword(auth,val("email"),$("password").value);message("loginMsg","تم تسجيل الدخول.");}catch(e){message("loginMsg","تعذر الدخول: "+e.message)}};
+$("logoutBtn").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,user=>{const yes=!!user;loginCard.classList.toggle("hidden",yes);appCard.classList.toggle("hidden",!yes);listCard.classList.toggle("hidden",!yes);if(yes)loadMatches();});
+$("resetBtn").onclick=resetForm;
+$("matchForm").addEventListener("submit",async e=>{
+ e.preventDefault();const user=auth.currentUser;if(!user)return message("formMsg","سجل الدخول أولًا.");
+ const payload={league:val("league"),date:val("date"),home:val("home"),away:val("away"),homeLogo:val("homeLogo"),awayLogo:val("awayLogo"),time:val("time"),status:val("status"),homeScore:$("homeScore").value===""?null:Number($("homeScore").value),awayScore:$("awayScore").value===""?null:Number($("awayScore").value),channel:val("channel"),commentator:val("commentator"),detailsUrl:val("detailsUrl"),updatedAt:Date.now()};
+ try{const id=val("docId");if(id){await updateDoc(doc(db,"matches",id),payload);message("formMsg","تم تحديث المباراة.");}else{payload.createdAt=Date.now();await addDoc(matchesRef,payload);message("formMsg","تمت إضافة المباراة.");}resetForm();await loadMatches();}catch(err){message("formMsg","تعذر الحفظ: "+err.message);}
+});
+async function loadMatches(){try{const snap=await getDocs(query(matchesRef,orderBy("date"),orderBy("time")));$("matchesList").innerHTML="";snap.forEach(s=>{const m=s.data(),el=document.createElement("div");el.className="match";const info=document.createElement("div"),title=document.createElement("strong"),sub=document.createElement("small");title.textContent=`${m.home} × ${m.away}`;sub.textContent=`${m.date} | ${m.time} | ${m.league} | ${statusName(m.status)}`;info.append(title,sub);const controls=document.createElement("div"),edit=document.createElement("button"),del=document.createElement("button");edit.textContent="تعديل";edit.className="secondary";edit.onclick=()=>editMatch(s.id,m);del.textContent="حذف";del.className="danger";del.onclick=async()=>{if(confirm("هل تريد حذف هذه المباراة؟")){await deleteDoc(doc(db,"matches",s.id));loadMatches();}};controls.append(edit,del);controls.style.display="flex";controls.style.gap="6px";el.append(info,controls);$("matchesList").append(el);});}catch(e){message("formMsg","تعذر تحميل المباريات: "+e.message)}}
+function statusName(s){return ({upcoming:"لم تبدأ",live:"مباشر",finished:"انتهت",postponed:"مؤجلة",cancelled:"ملغاة"})[s]||s}
+function editMatch(id,m){$("docId").value=id;for(const k of ["league","date","home","away","homeLogo","awayLogo","time","status","homeScore","awayScore","channel","commentator","detailsUrl"]){$(k).value=m[k]??"";} $("saveBtn").textContent="حفظ التعديلات";window.scrollTo({top:0,behavior:"smooth"});}
+</script>
+</body></html>

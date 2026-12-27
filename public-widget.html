@@ -1,0 +1,35 @@
+<!-- ضع هذا الجزء داخل منطقة عرض المباريات في قالب بلوجر -->
+<div id="koora-live-matches" dir="rtl"></div>
+<style>
+#koora-live-matches{font-family:Cairo,Tahoma,Arial,sans-serif}
+#koora-live-matches .kl-card{background:#fff;border:1px solid #e7ebef;border-radius:7px;margin:0 0 10px;overflow:hidden;color:#18212b}
+#koora-live-matches .kl-meta,#koora-live-matches .kl-foot{padding:7px 12px;background:#fafbfc;font-size:11px;color:#687580;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#koora-live-matches .kl-body{display:grid;grid-template-columns:1fr 100px 1fr;align-items:center;gap:8px;padding:14px}
+#koora-live-matches .kl-team{display:flex;align-items:center;gap:8px;font-weight:bold}
+#koora-live-matches .kl-home{justify-content:flex-end}
+#koora-live-matches .kl-team img{width:34px;height:34px;object-fit:contain}
+#koora-live-matches .kl-score{text-align:center;font-size:21px;font-weight:900;direction:ltr}
+#koora-live-matches .kl-state{display:block;font-size:11px;color:#78838d;font-weight:normal;direction:rtl}
+#koora-live-matches .kl-live{color:#df414b;font-weight:bold}
+#koora-live-matches .kl-empty{background:#fff;padding:24px;text-align:center;color:#77818c;border:1px dashed #d7dee4;border-radius:7px}
+@media(max-width:520px){#koora-live-matches .kl-body{grid-template-columns:1fr 70px 1fr;padding:10px 7px}#koora-live-matches .kl-team{font-size:11px;gap:4px}#koora-live-matches .kl-team img{width:27px;height:27px}#koora-live-matches .kl-score{font-size:18px}}
+</style>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getFirestore, collection, query, where, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+// استخدم نفس إعدادات Firebase الموجودة في صفحة الإدارة.
+const firebaseConfig={apiKey:"AIzaSyD3MOP6yJujkK2LbEkdnHL04hrJnEz0QXI",authDomain:"koora-live-890ea.firebaseapp.com",projectId:"koora-live-890ea",storageBucket:"koora-live-890ea.firebasestorage.app",messagingSenderId:"713312605342",appId:"1:713312605342:web:fdfe2d5aef0890a8f8178f",measurementId:"G-DSVC7RKTYV"};
+const app=initializeApp(firebaseConfig,"kooraPublicWidget"),db=getFirestore(app);
+const root=document.getElementById("koora-live-matches");
+const date=new Date(), localDate=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
+const q=query(collection(db,"matches"),where("date","==",localDate),orderBy("time"));
+const statusText={upcoming:"لم تبدأ",live:"مباشر",finished:"انتهت",postponed:"مؤجلة",cancelled:"ملغاة"};
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+onSnapshot(q,snap=>{
+ if(snap.empty){root.innerHTML='<div class="kl-empty">لا توجد مباريات مسجلة لهذا اليوم.</div>';return;}
+ root.innerHTML=snap.docs.map(d=>{const m=d.data(),score=(m.homeScore==null||m.awayScore==null)?"— : —":`${m.homeScore} : ${m.awayScore}`,live=m.status==="live";
+ const homeLogo=m.homeLogo?`<img src="${esc(m.homeLogo)}" alt="">`:"",awayLogo=m.awayLogo?`<img src="${esc(m.awayLogo)}" alt="">":"";
+ return `<article class="kl-card"><div class="kl-meta"><b>${esc(m.league)}</b><span>${esc(m.date)} · ${esc(m.time)}</span></div><div class="kl-body"><div class="kl-team kl-home"><span>${esc(m.home)}</span>${homeLogo}</div><div class="kl-score">${score}<span class="kl-state ${live?"kl-live":""}">${esc(statusText[m.status]||m.status||"")}</span></div><div class="kl-team">${awayLogo}<span>${esc(m.away)}</span></div></div><div class="kl-foot"><span>📺 ${esc(m.channel||"غير محدد")}</span><span>🎙 ${esc(m.commentator||"غير محدد")}</span>${m.detailsUrl?`<a href="${esc(m.detailsUrl)}" target="_blank" rel="noopener">التفاصيل</a>`:""}</div></article>`;
+ }).join("");
+},err=>{root.innerHTML='<div class="kl-empty">تعذر تحميل المباريات حاليًا.</div>';console.error(err);});
+</script>
